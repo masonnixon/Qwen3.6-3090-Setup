@@ -83,7 +83,7 @@ services:
       - --max-model-len
       - "20000"
       - --gpu-memory-utilization
-      - "0.95"
+      - "0.94"
       - --max-num-seqs
       - "1"
       - --max-num-batched-tokens
