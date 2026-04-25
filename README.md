@@ -58,10 +58,32 @@ curl http://localhost:8020/v1/chat/completions \
   -d '{"model":"qwen3.6-27b-autoround","messages":[{"role":"user","content":"Capital of France?"}],"max_tokens":30}'
 ```
 
-For the 75K context variant:
+For the WSL2 variant:
 ```bash
 cd compose && docker compose -f docker-compose.tools-text.yml up -d
 ```
+
+## Performance
+
+| | Native Linux (default) | WSL2 (tools-text) |
+|---|---|---|
+| Generation speed | ~66-85 tok/s | ~12.5 tok/s |
+| Context window | 20K tokens | 8K tokens |
+| MTP speculative decode | Yes (n=3, ~95% accept) | No |
+| CUDA graphs | Yes | No (enforce-eager) |
+| Vision | Yes | No |
+| Tool calling | Yes | Yes |
+| Concurrent requests | 1 | 1 |
+
+The native Linux config gets ~85 TPS thanks to MTP speculative decoding (3 draft tokens with 97%/95%/91% acceptance rates) and CUDA graph compilation. On WSL2, both are disabled to fit within the tighter VRAM budget, dropping throughput to ~12.5 tok/s.
+
+### Suitability as a coding agent
+
+Tool calling works (the `qwen3_coder` parser is enabled), but there are practical limits:
+- **8K context on WSL2** is tight — a single moderately-sized source file can fill it. Coding agents typically need 32K+ for file contents, tool results, and conversation history.
+- **12.5 tok/s on WSL2** means a 1000-token response takes ~80 seconds. Usable for one-shot questions, painful for iterative agent loops.
+- **INT4 quantization** loses some quality vs full precision, particularly on complex multi-step reasoning.
+- On **native Linux with 20K context and ~85 TPS**, the model is more viable for light coding assistance, though still constrained compared to cloud APIs.
 
 ## Stack
 
