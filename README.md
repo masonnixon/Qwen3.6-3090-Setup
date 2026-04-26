@@ -24,6 +24,35 @@ Docker on WSL2 imposes a fixed ~1.25 GiB VRAM overhead (containers see ~22.75 Gi
 
 Use `docker-compose.tools-text.yml` on WSL2 — it has been tested and validated on an RTX 3090 with driver 596.21.
 
+### Dual-GPU Setup (WSL2 with second display GPU)
+
+If you have a second GPU (even a low-end card like a GT 710), you can offload all display rendering to it and free ~400-700 MB of VRAM on the RTX 3090. This can recover enough headroom to re-enable MTP speculative decoding and CUDA graphs, getting close to native Linux performance (~65-85 TPS).
+
+**Steps:**
+
+1. Install the second GPU and connect all monitors to it
+2. In NVIDIA Control Panel → Set PhysX Configuration, make the second GPU the primary display adapter
+3. In Windows Display Settings, verify all displays are driven by the second GPU
+4. In `docker-compose.yml`, uncomment the `CUDA_VISIBLE_DEVICES=0` line to pin vLLM to the RTX 3090:
+   ```yaml
+   - CUDA_VISIBLE_DEVICES=0
+   ```
+5. Restart WSL2 so the VM picks up the new GPU state:
+   ```bash
+   wsl --shutdown
+   ```
+6. Verify the 3090 reports more free VRAM inside the container:
+   ```bash
+   docker exec vllm-qwen36-27b nvidia-smi --query-gpu=memory.free --format=csv,noheader
+   ```
+   You should see ~23.0-23.5 GiB free (vs ~22.75 without display offloading).
+7. Start with the default compose (not tools-text):
+   ```bash
+   cd compose && docker compose up -d
+   ```
+
+Both NVIDIA GPUs share the same WDDM driver, so not all overhead is eliminated. An AMD or Intel GPU as the display adapter would recover slightly more. The second GPU doesn't need to be powerful — it only needs to drive a desktop.
+
 ## Requirements
 
 - NVIDIA RTX 3090 (24GB VRAM)
@@ -65,17 +94,17 @@ cd compose && docker compose -f docker-compose.tools-text.yml up -d
 
 ## Performance
 
-| | Native Linux (default) | WSL2 (tools-text) |
-|---|---|---|
-| Generation speed | ~66-85 tok/s | ~12.5 tok/s |
-| Context window | 20K tokens | 8K tokens |
-| MTP speculative decode | Yes (n=3, ~95% accept) | No |
-| CUDA graphs | Yes | No (enforce-eager) |
-| Vision | Yes | No |
-| Tool calling | Yes | Yes |
-| Concurrent requests | 1 | 1 |
+| | Native Linux (default) | WSL2 + dual GPU (default) | WSL2 single GPU (tools-text) |
+|---|---|---|---|
+| Generation speed | ~85 tok/s | ~65-85 tok/s | ~12.5 tok/s |
+| Context window | 20K tokens | ~15-20K tokens | 8K tokens |
+| MTP speculative decode | Yes (n=3, ~95% accept) | Yes | No |
+| CUDA graphs | Yes | Yes | No (enforce-eager) |
+| Vision | Yes | Yes | No |
+| Tool calling | Yes | Yes | Yes |
+| Concurrent requests | 1 | 1 | 1 |
 
-The native Linux config gets ~85 TPS thanks to MTP speculative decoding (3 draft tokens with 97%/95%/91% acceptance rates) and CUDA graph compilation. On WSL2, both are disabled to fit within the tighter VRAM budget, dropping throughput to ~12.5 tok/s.
+The native Linux config gets ~85 TPS thanks to MTP speculative decoding (3 draft tokens with 97%/95%/91% acceptance rates) and CUDA graph compilation. On WSL2 with a single GPU, both are disabled to fit within the tighter VRAM budget, dropping throughput to ~12.5 tok/s. Adding a second GPU for display duties recovers enough VRAM to re-enable both features.
 
 ### Suitability as a coding agent
 
