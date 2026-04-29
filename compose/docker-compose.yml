@@ -30,8 +30,9 @@ services:
       # Tolist CUDA graph fix (applied after Genesis)
       - ../patches/patch_tolist_cudagraph.py:/patches/patch_tolist_cudagraph.py:ro
     environment:
-      # Uncomment the next line to pin to a specific GPU (e.g. GPU 0):
-      # - CUDA_VISIBLE_DEVICES=0
+      # Pin to RTX 3090 (GPU 0, top slot) — 3060 Ti (GPU 1) handles display
+      - CUDA_VISIBLE_DEVICES=0
+      - CUDA_DEVICE_ORDER=PCI_BUS_ID
       - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN:-}
       - VLLM_WORKER_MULTIPROC_METHOD=spawn
       - NCCL_CUMEM_ENABLE=0
@@ -52,7 +53,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["0"]
               capabilities: [gpu]
     entrypoint:
       - /bin/bash
@@ -83,11 +84,12 @@ services:
       - --max-model-len
       - "20000"
       - --gpu-memory-utilization
-      - "0.94"
+      - "0.947"
       - --max-num-seqs
       - "1"
       - --max-num-batched-tokens
       - "2048"
+      - --enforce-eager
       - --kv-cache-dtype
       - fp8_e5m2
       - --trust-remote-code
@@ -99,7 +101,7 @@ services:
       - --enable-prefix-caching
       - --enable-chunked-prefill
       - --speculative-config
-      - '{"method":"mtp","num_speculative_tokens":3}'
+      - '{"method":"mtp","num_speculative_tokens":1}'
       - --host
       - 0.0.0.0
       - --port

@@ -27,3 +27,6 @@ compose/*.log
 # Local env overrides
 .env
 *.env.local
+
+# Machine-specific docs (not useful to others)
+docs/system-power-budget.md
